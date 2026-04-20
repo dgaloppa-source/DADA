@@ -35,7 +35,7 @@ def _storage_path() -> str:
 
 async def create_notebook(alias: str, title: str) -> dict:
     """Create a new notebook and register it under `alias` in notebooks.json."""
-    async with NotebookLMClient.from_storage(_storage_path()) as client:
+    async with (await NotebookLMClient.from_storage(_storage_path())) as client:
         nb = await client.notebooks.create(title)
         data = _load_map()
         data["notebooks"][alias] = {"id": nb.id, "title": title}
@@ -45,7 +45,7 @@ async def create_notebook(alias: str, title: str) -> dict:
 
 async def list_notebooks() -> list[dict]:
     """List all notebooks from NotebookLM and refresh the local map."""
-    async with NotebookLMClient.from_storage(_storage_path()) as client:
+    async with (await NotebookLMClient.from_storage(_storage_path())) as client:
         notebooks = await client.notebooks.list()
         data = _load_map()
         # Update map with any notebooks that already have an alias
@@ -75,7 +75,7 @@ async def add_source(alias_or_id: str, source_type: str, value: str) -> dict:
     value: URL for web/youtube, local path for pdf, raw string for text.
     """
     notebook_id = get_notebook_id(alias_or_id)
-    async with NotebookLMClient.from_storage(_storage_path()) as client:
+    async with (await NotebookLMClient.from_storage(_storage_path())) as client:
         match source_type:
             case "web":
                 src = await client.sources.add_web(notebook_id, value)
@@ -113,7 +113,7 @@ async def generate_output(alias_or_id: str, output_type: str, **kwargs) -> dict:
     output_type: 'flashcards' | 'slides' | 'infographic' | 'audio' | 'quiz'
     """
     notebook_id = get_notebook_id(alias_or_id)
-    async with NotebookLMClient.from_storage(_storage_path()) as client:
+    async with (await NotebookLMClient.from_storage(_storage_path())) as client:
         match output_type:
             case "flashcards":
                 artifact = await client.artifacts.generate_flashcards(notebook_id)
@@ -138,7 +138,7 @@ async def generate_output(alias_or_id: str, output_type: str, **kwargs) -> dict:
 
 async def download_artifact(artifact_id: str, output_path: str) -> str:
     """Download a generated artifact to a local file."""
-    async with NotebookLMClient.from_storage(_storage_path()) as client:
+    async with (await NotebookLMClient.from_storage(_storage_path())) as client:
         await client.artifacts.download(artifact_id, output_path)
     return output_path
 

@@ -6,7 +6,7 @@ Usage: python -m notebooklm.cli <command> [args...]
 
 import json
 import sys
-from manager import (
+from notebook_manager.manager import (
     run_create, run_list, run_add_source, run_generate, run_check
 )
 
