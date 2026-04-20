@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dada"
+version = "0.1.0"
+description = "NotebookLM automation CLI"
+requires-python = ">=3.11"
+dependencies = [
+    "playwright>=1.40",
+]
+
+[project.scripts]
+dada = "dada.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
