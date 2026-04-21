@@ -7,6 +7,8 @@ set -euo pipefail
 REPO="dgaloppa-source/dada"
 INSTALL_DIR="${DADA_INSTALL_DIR:-$HOME/.local/bin}"
 APP_NAME="dada"
+CONFIG_DIR="${DADA_CONFIG_DIR:-$HOME/.config/dada}"
+CREDS_FILE="$CONFIG_DIR/github-app.env"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -39,11 +41,59 @@ detect_platform() {
   esac
 }
 
+# ── GitHub App authentication ─────────────────────────────────────────────────
+
+b64url() {
+  openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+generate_jwt() {
+  local app_id="$1" key_file="$2"
+  local now exp header payload sig
+  now=$(date +%s)
+  exp=$((now + 540))
+  header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+  payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$now" "$exp" "$app_id" | b64url)
+  sig=$(printf '%s.%s' "$header" "$payload" \
+    | openssl dgst -sha256 -sign "$key_file" 2>/dev/null \
+    | b64url)
+  printf '%s.%s.%s' "$header" "$payload" "$sig"
+}
+
+load_github_app_token() {
+  # Returns an installation access token if GitHub App credentials are configured.
+  [[ -f "$CREDS_FILE" ]] || return 0
+  # shellcheck source=/dev/null
+  source "$CREDS_FILE"
+  [[ -n "${DADA_APP_ID:-}" && -n "${DADA_INSTALLATION_ID:-}" && -f "${DADA_PRIVATE_KEY_FILE:-}" ]] || return 0
+
+  info "Using GitHub App authentication…"
+  local jwt
+  jwt=$(generate_jwt "$DADA_APP_ID" "$DADA_PRIVATE_KEY_FILE") || { warn "JWT generation failed — falling back to unauthenticated."; return 0; }
+
+  GITHUB_TOKEN=$(curl -fsSL \
+    -X POST \
+    -H "Authorization: Bearer $jwt" \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "https://api.github.com/app/installations/${DADA_INSTALLATION_ID}/access_tokens" \
+    | grep '"token"' \
+    | sed -E 's/.*"token": *"([^"]+)".*/\1/') || { warn "Could not obtain installation token — falling back to unauthenticated."; return 0; }
+
+  export GITHUB_TOKEN
+}
+
+auth_header() {
+  [[ -n "${GITHUB_TOKEN:-}" ]] && printf -- '-H "Authorization: Bearer %s"' "$GITHUB_TOKEN" || true
+}
+
 # ── fetch latest release tag ──────────────────────────────────────────────────
 
 latest_version() {
   require curl
-  curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
+  local auth=()
+  [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  curl -fsSL "${auth[@]}" "https://api.github.com/repos/${REPO}/releases/latest" \
     | grep '"tag_name"' \
     | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/'
 }
@@ -57,7 +107,9 @@ install_binary() {
   tmp="$(mktemp)"
 
   info "Downloading ${APP_NAME} ${version} (${OS}/${ARCH})…"
-  curl -fsSL "$url" -o "$tmp" || fatal "Download failed: $url"
+  local auth=()
+  [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  curl -fsSL "${auth[@]}" "$url" -o "$tmp" || fatal "Download failed: $url"
   chmod +x "$tmp"
 
   mkdir -p "$INSTALL_DIR"
@@ -82,6 +134,7 @@ check_path() {
 
 main() {
   detect_platform
+  load_github_app_token
 
   local version="${DADA_VERSION:-}"
   if [[ -z "$version" ]]; then
