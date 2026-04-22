@@ -7,6 +7,8 @@ set -euo pipefail
 REPO="dgaloppa-source/dada"
 INSTALL_DIR="${DADA_INSTALL_DIR:-$HOME/.local/bin}"
 APP_NAME="dada"
+RELOAD_SCRIPT_NAME="reload-mcp-servers"
+RELOAD_SCRIPT_URL="https://raw.githubusercontent.com/${REPO}/main/reload-mcp-servers.sh"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -65,6 +67,22 @@ install_binary() {
   ok "Installed to ${INSTALL_DIR}/${APP_NAME}"
 }
 
+# ── helper scripts ───────────────────────────────────────────────────────────
+
+install_helpers() {
+  info "Downloading ${RELOAD_SCRIPT_NAME}…"
+  local tmp
+  tmp="$(mktemp)"
+  curl -fsSL "$RELOAD_SCRIPT_URL" -o "$tmp" || {
+    warn "Could not download ${RELOAD_SCRIPT_NAME}. Skipping."
+    rm -f "$tmp"
+    return
+  }
+  chmod +x "$tmp"
+  mv "$tmp" "${INSTALL_DIR}/${RELOAD_SCRIPT_NAME}"
+  ok "Installed to ${INSTALL_DIR}/${RELOAD_SCRIPT_NAME}"
+}
+
 # ── PATH reminder ─────────────────────────────────────────────────────────────
 
 check_path() {
@@ -91,8 +109,10 @@ main() {
   fi
 
   install_binary "$version"
+  install_helpers
   check_path
   ok "Installation complete. Run '${APP_NAME} --help' to get started."
+  ok "MCP server reload available: ${RELOAD_SCRIPT_NAME} --help"
 }
 
 main "$@"
